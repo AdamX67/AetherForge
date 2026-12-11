@@ -485,7 +485,6 @@ export class UI {
     g.wallet.coins -= cost;
     forge[key] = key === 'flask' ? forge.flask + 1 : forge[key] + 1;
     g.applyBuild();
-    g.applyBuild();
     this.app.saveWallet();
     this.app.saveRun();
     this.audio.play('forge', { volume: 1 });

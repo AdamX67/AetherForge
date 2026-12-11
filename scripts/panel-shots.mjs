@@ -129,8 +129,6 @@ const COL = {
   lineStrong: css(V('--line-strong', 'rgba(201,163,90,0.45)'), 'rgba(201,163,90,0.45)'),
 };
 
-console.log('vars sample:', JSON.stringify({ text: V('--text', '?'), dim: V('--dim', '?'), gold: V('--gold', '?'), gold2: V('--gold-2', '?'), aether: V('--aether', '?'), line: V('--line', '?') }));
-
 // Panel geometry mirrors .panel (max-width 900px, centered).
 const W = 1100;
 const canvas = createCanvas(W, 1220);
@@ -181,7 +179,6 @@ y += 22;
 
 // bounty rows
 const bounties = [...document.querySelectorAll('#bounties-body .bounty')];
-console.log('bounty cards:', bounties.length);
 for (const el of bounties) {
   const title = el.querySelector('.bt-title')?.textContent || '';
   const detail = el.querySelector('.bt-detail')?.textContent || '';
@@ -317,7 +314,6 @@ for (const el of document.querySelectorAll('#bounties-body .lb-row')) {
   ctx.font = `600 15px ${SERIF}`;
   ctx.fillStyle = COL.gold2;
   ctx.fillText(val, innerX + (panelW - padX * 2) - 16, y + 25);
-  console.log('row:', rank, name, lvl, val);
   ctx.textAlign = 'left';
   y += h + 4;
 }
@@ -336,6 +332,5 @@ ctx.fillText('✕', panelX + panelW - 32, 24 + 35);
 ctx.textAlign = 'left';
 
 writeFileSync(join(out, 'panel-bounties.png'), canvas.toBuffer('image/png'));
-console.log('wrote shots/panel-bounties.png  height used:', y);
-console.log('tab count:', tabs.length, '| rows:', document.querySelectorAll('#bounties-body .lb-row').length);
+console.log('wrote shots/panel-bounties.png');
 process.exit(0);
