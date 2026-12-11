@@ -1,0 +1,26 @@
+{
+  "name": "aetherforge",
+  "private": true,
+  "version": "1.0.0",
+  "description": "AetherForge — a shared-world action RPG forged in Vite, with realtime multiplayer via Supabase.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "audio": "node scripts/generate-audio.mjs"
+  },
+  "dependencies": {
+    "@fontsource/cinzel": "^5.3.1",
+    "@fontsource/cormorant-garamond": "^5.3.1",
+    "@fontsource/inter": "^5.3.1",
+    "@supabase/supabase-js": "^2.120.0"
+  },
+  "devDependencies": {
+    "@breezystack/lamejs": "^1.2.7",
+    "@napi-rs/canvas": "^1.2.1",
+    "happy-dom": "^21.0.4",
+    "puppeteer": "^26.1.0",
+    "vite": "^7.3.8"
+  }
+}
