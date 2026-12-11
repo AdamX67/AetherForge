@@ -119,6 +119,80 @@ check('leaderboard metric tabs render', ($('#bounties-body')?.querySelectorAll('
 ui.closePanel();
 check('bounties panel closes', ui.panel === null);
 
+// 10. zoom — the view is expressed in world units, so zooming out must widen it
+ui.closePanel();
+g.setScreen(1280, 720);
+g.applyZoom(1);
+const viewAt1 = { w: g.view.w, h: g.view.h };
+g.applyZoom(1.5);
+const viewAt15 = { w: g.view.w, h: g.view.h };
+check('zoom 1 view == screen', viewAt1.w === 1280 && viewAt1.h === 720, `${viewAt1.w}x${viewAt1.h}`);
+check('zoom 1.5 narrows the view', viewAt15.w < viewAt1.w && viewAt15.h < viewAt1.h,
+  `${Math.round(viewAt15.w)}x${Math.round(viewAt15.h)}`);
+g.applyZoom(0.75);
+check('zoom 0.75 widens the view', g.view.w > viewAt1.w, Math.round(g.view.w).toString());
+g.applyZoom(99);
+check('zoom clamps high', g.zoom === 2.2, String(g.zoom));
+g.applyZoom(0.01);
+check('zoom clamps low', g.zoom === 0.75, String(g.zoom));
+
+// when the view exceeds the world, the offset that centres it must be positive
+g.canvas.width = 3400; g.canvas.height = 2100;
+g.setScreen(3400, 2100);
+g.applyZoom(1);
+g.draw();
+check('wide view centres the world', g.viewOffX === (g.view.w - 2800) / 2 && g.viewOffY === (g.view.h - 1900) / 2,
+  `off=${g.viewOffX},${g.viewOffY}`);
+g.canvas.width = 1280; g.canvas.height = 720;
+g.setScreen(1280, 720);
+g.applyZoom(1);
+check('view offset clears at normal zoom', g.viewOffX === 0 && g.viewOffY === 0, `off=${g.viewOffX},${g.viewOffY}`);
+
+// 11. combat — swing gate and auto-attack
+const pc = g.player;
+g.monsters.length = 0;
+pc.x = 1400; pc.y = 1310; pc.facing = 0;
+pc.down = false; pc.swing = 0; pc.dmgCd = 0; pc.dash = 0; pc.dashCd = 0;
+const dummy = g.spawnMonsterAt('thornling', pc.x + 40, pc.y);
+dummy.hp = 5000; dummy.maxHp = 5000;
+
+// a swing must be possible with the dash off cooldown (the old gate wanted < -0.08)
+g.trySwing();
+check('swing starts with dash ready', pc.swing > 0, `swing=${pc.swing.toFixed(2)}`);
+
+// and repeated swings must connect once the cooldown is allowed to decay
+let landed = 0;
+for (let i = 0; i < 5; i++) {
+  const before = dummy.hp;
+  g.trySwing();
+  if (dummy.hp < before) landed++;
+  for (let t = 0; t < 45; t++) g.updatePlayer(0.016);
+}
+check('swings connect repeatedly', landed >= 4, `${landed}/5`);
+
+// auto-attack faces and strikes without input
+g.monsters.length = 0;
+pc.swing = 0; pc.dmgCd = 0; pc.facing = Math.PI;
+const autoDummy = g.spawnMonsterAt('thornling', pc.x + 40, pc.y);
+autoDummy.hp = 5000; autoDummy.maxHp = 5000;
+const autoHp = autoDummy.hp;
+g.settings.autoAttack = true;
+for (let t = 0; t < 40; t++) { g.updateAutoAttack(); g.updatePlayer(0.016); }
+check('auto-attack turns to the target', Math.abs(pc.facing) < 0.2, `facing=${pc.facing.toFixed(2)}`);
+check('auto-attack deals damage', autoDummy.hp < autoHp, `${autoHp}->${autoDummy.hp}`);
+
+// idle when nothing is in reach
+g.monsters.length = 0;
+pc.swing = 0; pc.dmgCd = 0;
+g.updateAutoAttack();
+check('auto-attack idles with nothing in reach', pc.swing === 0);
+g.spawnMonsterAt('thornling', pc.x + 600, pc.y);
+pc.swing = 0; pc.dmgCd = 0;
+g.updateAutoAttack();
+check('auto-attack ignores distant monsters', pc.swing === 0, `reach=${Math.round(g.reachOf())}`);
+g.settings.autoAttack = false;
+g.monsters.length = 0;
+
 console.log(results.join('\n'));
 console.log('\nERRORS:', errs.length ? errs.slice(0, 4) : 'none');
 process.exit(results.some((r) => r.startsWith('FAIL')) ? 1 : 0);

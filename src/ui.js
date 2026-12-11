@@ -55,6 +55,8 @@ export class UI {
     $('#hud-calls')?.addEventListener('click', () => this.openPanel('calls'));
     $('#hud-help')?.addEventListener('click', () => this.game?.openHelpCall());
     $('#hud-settings')?.addEventListener('click', () => this.openSettings());
+    $('#hud-auto')?.addEventListener('click', () => this.toggleAutoAttack());
+    this.paintAuto();
     $('#hud-chat-toggle')?.addEventListener('click', () => this.toggleChat());
     $('#chat-form')?.addEventListener('submit', (e) => { e.preventDefault(); this.sendChat(); });
     document.querySelectorAll('[data-close]').forEach((el) => el.addEventListener('click', () => this.closePanel()));
@@ -67,6 +69,10 @@ export class UI {
       if (e.code === 'KeyL') this.togglePanel('duels');
       if (e.code === 'KeyT') this.togglePanel('bounties');
       if (e.code === 'KeyQ') this.togglePanel('calls');
+      // zoom out / in, and auto-attack, without opening the settings modal
+      if (e.code === 'Minus' || e.code === 'NumpadSubtract') { e.preventDefault(); this.nudgeZoom(-0.15); }
+      if (e.code === 'Equal' || e.code === 'NumpadAdd') { e.preventDefault(); this.nudgeZoom(0.15); }
+      if (e.code === 'KeyZ') this.toggleAutoAttack();
       if (e.code === 'Escape') { this.closePanel(); this.closeModals(); }
     });
   }
@@ -756,19 +762,60 @@ export class UI {
     });
   }
 
+  // ------------------------------------------------------------------ view --
+  nudgeZoom(delta) {
+    const z = (this.game?.zoom || 1) + delta;
+    this.app.applySettings({ zoom: z });
+    const live = document.getElementById('set-zoom');
+    if (live) {
+      live.value = this.game.zoom;
+      const lbl = document.getElementById('set-zoom-val');
+      if (lbl) lbl.textContent = `${Math.round(this.game.zoom * 100)}%`;
+    }
+    this.toast(`Zoom ${Math.round(this.game.zoom * 100)}%`, 'info');
+  }
+
+  toggleAutoAttack() {
+    const on = !this.game?.settings.autoAttack;
+    this.app.applySettings({ autoAttack: on });
+    const box = document.getElementById('set-auto');
+    if (box) box.checked = on;
+    this.paintAuto();
+    this.toast(on ? 'Auto-attack on — the blade swings itself.' : 'Auto-attack off.', 'info');
+  }
+
+  // The HUD button doubles as an indicator, so the mode is readable mid-fight.
+  paintAuto() {
+    const btn = document.getElementById('hud-auto');
+    if (!btn) return;
+    const on = this.game?.settings.autoAttack === true;
+    btn.classList.toggle('active', on);
+    btn.title = on ? 'Auto-attack ON (Z)' : 'Auto-attack OFF (Z)';
+  }
+
   // ---------------------------------------------------------------- settings --
   openSettings() {
     const s = this.audio.settings;
     this.openModal('settings', 'Settings', `
       <label class="slider-row"><span>Music</span><input id="set-music" type="range" min="0" max="1" step="0.05" value="${s.music}"></label>
       <label class="slider-row"><span>Effects</span><input id="set-sfx" type="range" min="0" max="1" step="0.05" value="${s.sfx}"></label>
+      <label class="slider-row"><span>Zoom <b id="set-zoom-val">${Math.round((this.game?.zoom || 1) * 100)}%</b></span><input id="set-zoom" type="range" min="0.75" max="2" step="0.05" value="${this.game?.zoom || 1}"></label>
+      <label class="check-row"><input id="set-auto" type="checkbox" ${this.game?.settings.autoAttack ? 'checked' : ''}><span>Auto-attack (strike anything in reach)</span></label>
       <label class="check-row"><input id="set-tips" type="checkbox" ${this.game?.settings.showTips !== false ? 'checked' : ''}><span>Show travelling tips</span></label>
       <p class="dim small">Callsign <b>${esc(this.prof.callsign || '—')}</b> · this device keeps your key safe.</p>
       <div class="modal-actions"><button class="btn btn-ghost" id="set-logout">Sign out of this device</button></div>`, () => {
       $('#set-music')?.addEventListener('input', (e) => this.audio.setMusicVolume(+e.target.value));
       $('#set-sfx')?.addEventListener('input', (e) => this.audio.setSfxVolume(+e.target.value));
+      $('#set-zoom')?.addEventListener('input', (e) => {
+        this.app.applySettings({ zoom: +e.target.value });
+        document.getElementById('set-zoom-val').textContent = `${Math.round(+e.target.value * 100)}%`;
+      });
+      $('#set-auto')?.addEventListener('change', (e) => {
+        this.app.applySettings({ autoAttack: e.target.checked });
+        this.toast(e.target.checked ? 'Auto-attack on — the blade swings itself.' : 'Auto-attack off.', 'info');
+      });
       $('#set-tips')?.addEventListener('change', (e) => {
-        if (this.game) this.game.settings.showTips = e.target.checked;
+        this.app.applySettings({ showTips: e.target.checked });
       });
       $('#set-logout')?.addEventListener('click', () => this.app.signOut());
     });

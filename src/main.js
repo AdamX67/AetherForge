@@ -17,7 +17,7 @@ import { Input } from './input.js';
 import { TouchControls } from './touch.js';
 import { AudioDirector } from './audio.js';
 import { AetherNet, net as netSingleton } from './supabase.js';
-import { loadRun, saveRun, loadWallet, saveWallet, settings, freshRun } from './store.js';
+import { loadRun, saveRun, loadWallet, saveWallet, settings, saveSettings, freshRun } from './store.js';
 import { AREAS, BOSSES, areaIndex, PALETTES, HEARTBEAT_MS } from './config.js';
 
 const $ = (s) => document.querySelector(s);
@@ -34,7 +34,12 @@ class App {
     this.offline = false;
     this.run = loadRun();
     this.wallet = loadWallet();
-    this.settings = { ...settings(), showTips: settings().showTips !== false };
+    this.settings = {
+      ...settings(),
+      showTips: settings().showTips !== false,
+      autoAttack: settings().autoAttack === true,
+      zoom: settings().zoom || 1,
+    };
     this.heartbeatTimer = null;
     this.syncTimer = null;
     this.lastSync = 0;
@@ -76,7 +81,7 @@ class App {
     canvas.width = Math.floor(w * dpr);
     canvas.height = Math.floor(h * dpr);
     this.game.dpr = dpr;
-    this.game.view = { w, h };
+    this.game.setScreen(w, h);
     void rect;
   }
 
@@ -364,6 +369,17 @@ class App {
     saveWallet(this.wallet);
   }
 
+  // Single write path for the settings modal, so nothing silently fails to
+  // persist (music/sfx already round-trip through AudioDirector).
+  applySettings(patch) {
+    Object.assign(this.settings, patch);
+    if (this.game) {
+      this.game.settings = { ...this.settings };
+      if (patch.zoom != null) this.game.applyZoom(patch.zoom);
+    }
+    saveSettings({ ...this.settings, ...this.audio.settings });
+  }
+
   async signOut() {
     await this.net.signOut().catch(() => {});
     localStorage.removeItem('aeth.local.name');
@@ -408,6 +424,7 @@ function templateShell() {
           <button class="hud-btn" id="hud-duels" title="Duels (L)">⚔<span class="lbl">Duels</span></button>
           <button class="hud-btn" id="hud-journal" title="Journal & map (M)">🗺<span class="lbl">Journal</span></button>
           <button class="hud-btn" id="btn-pause" title="Pause (Esc)">⏸<span class="lbl">Pause</span></button>
+          <button class="hud-btn" id="hud-auto" title="Auto-attack (Z)">◎<span class="lbl">Auto</span></button>
           <button class="hud-btn" id="hud-settings" title="Settings">⚙</button>
         </div>
       </div>
@@ -438,6 +455,8 @@ function templateShell() {
         <span><b>H</b> help</span>
         <span><b>F</b> forge</span>
         <span><b>C</b> chat</span>
+        <span><b>Z</b> auto-attack</span>
+        <span><b>−/+</b> zoom</span>
       </div>
       <div id="toasts"></div>
     </div>

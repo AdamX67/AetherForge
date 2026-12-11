@@ -23,7 +23,6 @@ export class Game {
     this.net = app.net;
     this.canvas = opts.canvas;
     this.ctx = this.canvas.getContext('2d');
-    this.view = { w: this.canvas.width, h: this.canvas.height };
     this.dpr = opts.dpr || 1;
     this.particles = new Particles();
     this.run = opts.run;
@@ -62,6 +61,12 @@ export class Game {
     this.areaEnteredAt = performance.now();
     this.attackCursor = null;
 
+    // Zoom: the view is expressed in world units. zoom 1 means one world unit
+    // per CSS pixel; 1.5 shows half again as much world in every direction.
+    this.screen = { w: this.canvas.width || 1280, h: this.canvas.height || 720 };
+    this.zoom = 1;
+    this.applyZoom(this.settings.zoom || 1);
+
     this.player = {
       x: WORLD.w / 2, y: WORLD.h / 2, r: 16, facing: 0, moving: false,
       hp: 100, maxHp: 100, level: this.run.level || 1, xp: this.run.xp || 0,
@@ -74,6 +79,31 @@ export class Game {
     this.applyBuild();
     this.player.hp = this.player.maxHp;
     this.raf = null;
+  }
+
+  // ------------------------------------------------------------------- view --
+  // The whole engine — camera clamp, culling, mouse→world, ambient spawn —
+  // reads this.view, so zoom is a single multiplication here rather than a
+  // transform sprinkled through the renderer.
+  applyZoom(z) {
+    const [min, max] = [0.75, 2.2];
+    this.zoom = clamp(Number(z) || 1, min, max);
+    this.view = {
+      w: this.screen.w / this.zoom,
+      h: this.screen.h / this.zoom,
+    };
+    // When the view is wider/taller than the world, draw() centres the world
+    // and leaves a margin. Cache that offset so mouse→world can undo it.
+    this.viewOffX = Math.max(0, (this.view.w - WORLD.w) / 2);
+    this.viewOffY = Math.max(0, (this.view.h - WORLD.h) / 2);
+    this.settings.zoom = this.zoom;
+    return this.zoom;
+  }
+
+  // Called from App.resize(); keeps the zoom level while the window changes.
+  setScreen(w, h) {
+    this.screen = { w: w || this.screen.w, h: h || this.screen.h };
+    this.applyZoom(this.zoom);
   }
 
   // ------------------------------------------------------------------ build --
@@ -319,7 +349,7 @@ export class Game {
   // --------------------------------------------------------------- combat --
   swing() {
     const p = this.player;
-    if (p.swing > 0 || p.dashCd > -0.08 || p.down) return;
+    if (p.swing > 0 || (p.dmgCd || 0) > 0 || p.dash > 0 || p.down) return;
     p.swing = p.swingDur;
     const cost = 0.62;
     p.dmgCd = cost;
@@ -424,6 +454,7 @@ export class Game {
     const p = this.player;
 
     this.updatePlayer(dt);
+    if (this.settings.autoAttack) this.updateAutoAttack();
     this.updateMonsters(dt);
     this.updateProjectiles(dt);
     this.updateShockwaves(dt);
@@ -538,6 +569,7 @@ export class Game {
     p.invuln = Math.max(0, p.invuln - dt);
     p.hurtFlash = Math.max(0, p.hurtFlash - dt * 4);
     p.swing = Math.max(0, p.swing - dt);
+    p.dmgCd = Math.max(0, (p.dmgCd || 0) - dt);
     p.dashCd = Math.max(0, (p.dashCd || 0) - dt);
     if (p.dash > 0) {
       p.dash -= dt;
@@ -559,8 +591,9 @@ export class Game {
     }
     // facing toward the mouse when fighting
     if (input.mouse.active && (input.mouse.down || input.keys.has('KeyJ'))) {
-      const wx = input.mouse.x / this.scaleX + this.camera.x;
-      const wy = input.mouse.y / this.scaleY + this.camera.y;
+      // mouse is in CSS pixels; drop the centring offset and camera to reach world units
+      const wx = input.mouse.x / this.scaleX - this.viewOffX + this.camera.x;
+      const wy = input.mouse.y / this.scaleY - this.viewOffY + this.camera.y;
       p.facing = Math.atan2(wy - p.y, wx - p.x);
     }
     // sword key press
@@ -600,6 +633,46 @@ export class Game {
     const p = this.player;
     if (p.swing > 0 || (p.dmgCd || 0) > 0) return;
     this.swing();
+  }
+
+  // True when a swing would actually connect with something right now.
+  reachOf() {
+    return 78 + this.player.bladeLen * 2.4;
+  }
+
+  // Nearest target the blade could reach, preferring whatever is in front.
+  // Returns null when the player is idle with nothing to fight, which is what
+  // keeps auto-attack from swinging at empty air and stun-locking movement.
+  autoTarget() {
+    const p = this.player;
+    if (p.down) return null;
+    const reach = this.reachOf();
+    let best = null;
+    let bestScore = Infinity;
+    const consider = (t, r) => {
+      if (t.hp != null && t.hp <= 0) return;
+      const d = Math.hypot(t.x - p.x, t.y - p.y);
+      if (d > reach + (r || 0)) return;
+      const a = Math.atan2(t.y - p.y, t.x - p.x);
+      const off = Math.abs(wrap(a - p.facing));
+      // in front beats closer-but-behind, then nearest wins
+      const score = d + (off > 0.9 ? 220 : 0);
+      if (score < bestScore) { bestScore = score; best = { x: t.x, y: t.y }; }
+    };
+    for (const m of this.monsters) consider(m, m.r);
+    if (this.boss) consider(this.boss, this.boss.def?.r || 0);
+    return best;
+  }
+
+  // Auto-attack: face the target and swing whenever the cooldown allows.
+  // Deliberately does not move the player — dodging stays a manual act.
+  updateAutoAttack() {
+    const p = this.player;
+    if (p.down || p.dash > 0) return;
+    const target = this.autoTarget();
+    if (!target) return;
+    p.facing = Math.atan2(target.y - p.y, target.x - p.x);
+    if (p.swing <= 0 && (p.dmgCd || 0) <= 0) this.swing();
   }
 
   drink() {
@@ -828,11 +901,28 @@ export class Game {
     const cam = this.camera;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    const scaleX = this.canvas.width / view.w;
-    const scaleY = this.canvas.height / view.h;
-    this.scaleX = scaleX;
-    this.scaleY = scaleY;
-    ctx.scale(scaleX, scaleY);
+
+    // When zoomed far out the view can be wider or taller than the world, and
+    // at the world's edges there is no more content to scroll to. Lay the world
+    // out at its natural size and centre it in the view, so the empty margin is
+    // split evenly instead of tearing a hole down one side.
+    const worldW = Math.min(view.w, WORLD.w);
+    const worldH = Math.min(view.h, WORLD.h);
+    const offX = (view.w - worldW) / 2;
+    const offY = (view.h - worldH) / 2;
+    this.viewOffX = offX;
+    this.viewOffY = offY;
+
+    // device pixels per world unit — culling and mouse→world both need this
+    this.scaleX = this.canvas.width / view.w;
+    this.scaleY = this.canvas.height / view.h;
+
+    // paint the void outside the world so a zoomed-out edge reads as night, not as a strip of page
+    ctx.fillStyle = '#070a12';
+    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+
+    ctx.scale(this.scaleX, this.scaleY);
+    ctx.translate(offX, offY);
 
     ctx.save();
     const sh = cam.shake;
@@ -844,7 +934,7 @@ export class Game {
       y: cam.y + (sh > 0 ? (Math.random() - 0.5) * sh : 0),
     };
     // landscape
-    if (this.landscape) drawLandscape(ctx, this.landscape, shakeCam, view);
+    if (this.landscape) drawLandscape(ctx, this.landscape, shakeCam, { w: worldW, h: worldH });
     ctx.translate(-shakeCam.x, -shakeCam.y);
 
     // area tint & ground decor
