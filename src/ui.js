@@ -19,6 +19,10 @@ export class UI {
     this.unread = 0;
     this.chronicle = [];
     this.calls = [];
+    this.bounties = null;
+    this.leader = null;
+    this.leaderMetric = 'coins';
+    this.leaderMe = null;
     this.rosterList = [];
     this.hudRaf = 0;
     this.callsTimer = null;
@@ -46,6 +50,7 @@ export class UI {
     $('#hud-forge')?.addEventListener('click', () => this.openPanel('forge'));
     $('#hud-roster')?.addEventListener('click', () => this.openPanel('roster'));
     $('#hud-journal')?.addEventListener('click', () => this.openPanel('journal'));
+    $('#hud-bounties')?.addEventListener('click', () => this.openPanel('bounties'));
     $('#hud-duels')?.addEventListener('click', () => this.openPanel('duels'));
     $('#hud-calls')?.addEventListener('click', () => this.openPanel('calls'));
     $('#hud-help')?.addEventListener('click', () => this.game?.openHelpCall());
@@ -60,6 +65,7 @@ export class UI {
       if (e.code === 'KeyM') this.togglePanel('journal');
       if (e.code === 'KeyB') this.togglePanel('forge');
       if (e.code === 'KeyL') this.togglePanel('duels');
+      if (e.code === 'KeyT') this.togglePanel('bounties');
       if (e.code === 'KeyQ') this.togglePanel('calls');
       if (e.code === 'Escape') { this.closePanel(); this.closeModals(); }
     });
@@ -275,6 +281,7 @@ export class UI {
       this.closePanel();
       this.audio.play('help_arrive', { volume: 0.9 });
       this.toast(`You answer <b>${esc(row.callsign)}</b>'s call. Their reward is yours when they rise.`, 'good');
+      this.net.bountyProgress('help', 1);
       this.loadCalls();
       if (row.kind === 'downed') {
         setTimeout(async () => {
@@ -404,6 +411,7 @@ export class UI {
     if (name === 'journal') this.renderJournal();
     if (name === 'duels') { this.renderDuels(); this.loadDuels(); }
     if (name === 'calls') { this.renderCalls(); this.loadCalls(); }
+    if (name === 'bounties') { this.renderBounties(); this.loadBounties(); }
   }
 
   closePanel() {
@@ -483,6 +491,7 @@ export class UI {
     this.audio.play('forge', { volume: 1 });
     this.toast(`Forged — ${spec.label}.`, 'good');
     g.net.chronicleAdd('forge', `tempered their ${spec.label.toLowerCase()}`, g.area.id).catch(() => {});
+    g.net.bountyProgress('forge', 1);
     this.renderForge();
   }
 
@@ -535,6 +544,102 @@ export class UI {
           : `<span class="dim">${esc(r.status)}</span>`;
         return `<div class="duel-row"><span>${dir} → <b>${esc(other)}</b></span><span>${r.stake || 0}◈</span><span>${state}</span></div>`;
       }).join('') || '<div class="empty">No duels yet. Challenge a wanderer from the roster.</div>'}`;
+  }
+
+  // --------------------------------------------------------------- bounties --
+  async loadBounties() {
+    if (!this.me) { this.bounties = []; this.leader = null; this.renderBounties(); return; }
+    try {
+      const [rows, board, me] = await Promise.all([
+        this.net.bounties(),
+        this.net.leaderboard(this.leaderMetric, 12),
+        this.net.myRank(this.leaderMetric),
+      ]);
+      this.bounties = rows;
+      this.leader = board;
+      this.leaderMe = me;
+    } catch {
+      this.bounties = null;
+    }
+    if (this.panel === 'bounties') this.renderBounties();
+  }
+
+  renderBounties() {
+    const body = $('#bounties-body');
+    if (!body) return;
+    const METRICS = [
+      ['coins', '◈ AetherCoins'], ['bosses', '☠ Bosses'], ['monsters', '⚔ Monsters'],
+      ['duels', '❖ Duels'], ['level', '✦ Level'],
+    ];
+    const bountyCard = (b) => {
+      const pct = Math.min(100, Math.round((b.progress / Math.max(1, b.target)) * 100));
+      const done = b.progress >= b.target;
+      return `<div class="bounty ${b.claimed ? 'claimed' : done ? 'done' : ''}">
+        <div class="bt-main">
+          <div class="bt-title">${esc(b.title)}</div>
+          <div class="bt-detail">${esc(b.detail)}</div>
+        </div>
+        <div class="bt-bar"><i style="width:${pct}%"></i><span>${b.progress}/${b.target}</span></div>
+        <div class="bt-reward">+${b.reward}◈</div>
+        <button class="btn btn-sm ${done && !b.claimed ? 'btn-gold' : ''}" data-claim-bounty="${b.id}"
+          ${!done || b.claimed ? 'disabled' : ''}>${b.claimed ? 'Claimed' : done ? 'Claim' : 'In progress'}</button>
+      </div>`;
+    };
+
+    let bountyHtml;
+    if (!this.me) bountyHtml = '<div class="empty">Enroll a callsign to take up the day\'s bounties.</div>';
+    else if (this.bounties === null) bountyHtml = '<div class="empty">The bounty board is out of reach — the Aether will retry.</div>';
+    else if (!this.bounties.length) bountyHtml = '<div class="empty">No bounties posted. Dawn brings new work.</div>';
+    else bountyHtml = this.bounties.map(bountyCard).join('');
+
+    const tabs = METRICS.map(([k, label]) =>
+      `<button class="lb-tab ${this.leaderMetric === k ? 'on' : ''}" data-lb="${k}">${label}</button>`).join('');
+
+    let boardHtml;
+    if (this.leader === null) boardHtml = '<div class="empty">The leaderboard is out of reach.</div>';
+    else if (!this.leader.length) boardHtml = '<div class="empty">No wanderers ranked yet. Be the first name in the ledger.</div>';
+    else boardHtml = this.leader.map((r) => `
+      <div class="lb-row ${r.is_me ? 'me' : ''}">
+        <span class="lb-rank">${r.rank}</span>
+        <span class="lb-name">${esc(r.callsign)}${r.title ? ` <em>${esc(r.title)}</em>` : ''}</span>
+        <span class="lb-lvl">Lv ${r.level}</span>
+        <span class="lb-val">${fmt(r.value)}</span>
+      </div>`).join('');
+
+    const meLine = this.leaderMe?.rank
+      ? `<div class="lb-me">Your standing: <b>#${this.leaderMe.rank}</b> of ${this.leaderMe.total} · ${fmt(this.leaderMe.value)}</div>`
+      : '';
+
+    body.innerHTML = `
+      <div class="panel-head"><h3>Bounties of the Day</h3>
+        <span class="dim">${new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} · resets at dawn (UTC)</span></div>
+      <p class="dim small">Posted by the Aether itself. Rewards are paid in AetherCoins the moment you claim.</p>
+      <div class="bounties">${bountyHtml}</div>
+      <h4 class="panel-sub">The Ledger — wanderers ranked</h4>
+      <div class="lb-tabs">${tabs}</div>
+      ${meLine}
+      <div class="lb-list">${boardHtml}</div>`;
+
+    body.querySelectorAll('[data-claim-bounty]').forEach((btn) =>
+      btn.addEventListener('click', () => this.claimBounty(btn.dataset.claimBounty)));
+    body.querySelectorAll('[data-lb]').forEach((btn) =>
+      btn.addEventListener('click', () => { this.leaderMetric = btn.dataset.lb; this.loadBounties(); }));
+  }
+
+  async claimBounty(id) {
+    const g = this.game;
+    try {
+      const res = await this.net.claimBounty(id);
+      this.audio.play('forge', { volume: 0.9 });
+      this.toast(`Bounty claimed — <b>${esc(res?.title || 'The Aether nods')}</b>. +${res?.reward ?? 0}◈`, 'good');
+      if (g) {
+        g.wallet.coins += res?.reward ?? 0;
+        this.app.saveWallet();
+      }
+      await this.loadBounties();
+    } catch (err) {
+      this.toast(err.message, 'warn');
+    }
   }
 
   // ----------------------------------------------------------------- journal --

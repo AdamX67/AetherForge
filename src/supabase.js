@@ -311,6 +311,41 @@ export class AetherNet {
     return data || [];
   }
 
+  // ------------------------------------------------------------- bounties --
+  // Bounties are authored and rotated server-side; the client only renders them.
+  async bounties() {
+    const { data, error } = await sb.rpc('aeth_bounties_today');
+    if (error) return null;
+    return data || [];
+  }
+
+  async claimBounty(id) {
+    const { data, error } = await sb.rpc('aeth_bounty_claim', { p_id: id });
+    if (error) {
+      if (/already_claimed/.test(error.message)) throw new Error('Already claimed.');
+      if (/incomplete/.test(error.message)) throw new Error('The bounty is not yet fulfilled.');
+      if (/expired/.test(error.message)) throw new Error('That bounty expired at dawn.');
+      throw new Error(error.message);
+    }
+    return data;
+  }
+
+  // Progress that the profile trigger cannot see (areas visited, help answered).
+  async bountyProgress(kind, amount = 1) {
+    try { await sb.rpc('aeth_bounty_progress', { p_kind: kind, p_amount: amount }); } catch { /* cosmetic */ }
+  }
+
+  // ---------------------------------------------------------- leaderboard --
+  async leaderboard(metric = 'coins', limit = 25) {
+    const { data, error } = await sb.rpc('aeth_leaderboard', { p_metric: metric, p_limit: limit });
+    return error ? null : (data || []);
+  }
+
+  async myRank(metric = 'coins') {
+    const { data, error } = await sb.rpc('aeth_my_rank', { p_metric: metric });
+    return error ? null : data;
+  }
+
   // -------------------------------------------------------------- realtime --
   startWorld() {
     this.stopWorld();

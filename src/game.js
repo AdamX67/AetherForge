@@ -134,6 +134,7 @@ export class Game {
       this.audio.playMusic(area.music, { fade: 1.6 });
       this.onToast(`${area.name} — ${area.subtitle}`, 'area');
       this.entryShade = 1;
+      this.net?.bountyProgress?.('wander', 1);
     }
     this.areaEnteredAt = performance.now();
     this.spawnMonsters(area.cap);

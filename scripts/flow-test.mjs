@@ -104,6 +104,21 @@ poorBuy?.click();
 await new Promise((r) => setTimeout(r, 60));
 check('cannot buy without coins', g.run.forge.weapon === tierBefore, `tier=${g.run.forge.weapon}`);
 
+// 9. bounties + leaderboard panel (offline harness: net has no session)
+ui.closePanel();
+ui.leaderMetric = 'bosses';
+ui.openPanel('bounties');
+await new Promise((r) => setTimeout(r, 60));
+check('bounties panel opens from HUD', $('#panel-bounties')?.classList.contains('show') === true,
+  'show=' + $('#panel-bounties')?.classList.contains('show'));
+const bountyBody = $('#bounties-body')?.innerHTML || '';
+check('bounties panel renders board + ledger', bountyBody.includes('Bounties of the Day') && bountyBody.includes('The Ledger'),
+  'len=' + bountyBody.length);
+check('leaderboard metric tabs render', ($('#bounties-body')?.querySelectorAll('[data-lb]').length || 0) === 5,
+  'tabs=' + ($('#bounties-body')?.querySelectorAll('[data-lb]').length || 0));
+ui.closePanel();
+check('bounties panel closes', ui.panel === null);
+
 console.log(results.join('\n'));
 console.log('\nERRORS:', errs.length ? errs.slice(0, 4) : 'none');
 process.exit(results.some((r) => r.startsWith('FAIL')) ? 1 : 0);

@@ -608,3 +608,61 @@ body.touch.in-game .touch-actions { display: block; }
 @media (max-width: 820px) {
   body.touch.in-game .chat-block { bottom: 330px; width: min(300px, 62vw); }
 }
+
+/* --------------------------------------------------------------- BOUNTIES -- */
+.bounties { display: flex; flex-direction: column; gap: 8px; }
+.bounty {
+  display: grid; grid-template-columns: 1fr 150px 72px auto; align-items: center; gap: 16px;
+  padding: 13px 16px; border-radius: 12px; border: 1px solid rgba(201, 163, 90, 0.14);
+  background: rgba(9, 13, 26, 0.6); transition: border-color 0.2s, background 0.2s;
+}
+.bounty:hover { border-color: var(--line-strong); background: rgba(15, 21, 40, 0.75); }
+.bounty.done { border-color: rgba(201, 163, 90, 0.5); background: radial-gradient(400px 60px at 0% 50%, rgba(255, 180, 94, 0.12), rgba(9, 13, 26, 0.6)); }
+.bounty.claimed { opacity: 0.5; }
+.bt-title { font-family: var(--display); font-size: 15px; color: var(--text); letter-spacing: 0.04em; }
+.bt-detail { font-size: 12.5px; color: var(--dim); margin-top: 3px; }
+.bt-bar {
+  position: relative; height: 15px; border-radius: 8px; overflow: hidden;
+  background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(201, 163, 90, 0.16);
+}
+.bt-bar i { position: absolute; inset: 0 auto 0 0; display: block; background: linear-gradient(90deg, var(--gold), var(--gold-2)); transition: width 0.4s ease; }
+.bt-bar span {
+  position: absolute; inset: 0; display: grid; place-items: center; line-height: 1;
+  font-size: 9.5px; font-weight: 700; letter-spacing: 0.04em; color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+.bt-reward { font-family: var(--serif); font-size: 17px; color: var(--gold-2); text-align: right; }
+.lb-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.lb-tab {
+  padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 12px;
+  border: 1px solid var(--line); background: rgba(9, 13, 26, 0.6); color: var(--dim);
+  font-family: var(--display); letter-spacing: 0.05em; transition: all 0.18s;
+}
+.lb-tab:hover { color: var(--text); border-color: var(--line-strong); }
+.lb-tab.on { color: #1a1206; background: linear-gradient(180deg, var(--gold-2), var(--gold)); border-color: var(--gold); }
+.lb-me {
+  font-size: 12.5px; color: var(--dim); margin-bottom: 10px; padding: 8px 12px;
+  border-left: 2px solid var(--aether); background: rgba(120, 170, 255, 0.06); border-radius: 0 8px 8px 0;
+}
+.lb-me b { color: var(--aether); }
+.lb-list { display: flex; flex-direction: column; gap: 4px; }
+.lb-row {
+  display: grid; grid-template-columns: 34px 1fr auto auto; align-items: center; gap: 12px;
+  padding: 9px 14px; border-radius: 9px; border: 1px solid transparent; background: rgba(9, 13, 26, 0.45);
+  font-family: var(--serif); font-size: 15px;
+}
+.lb-row:hover { border-color: rgba(201, 163, 90, 0.18); }
+.lb-row.me { border-color: rgba(120, 170, 255, 0.4); background: rgba(120, 170, 255, 0.08); }
+.lb-rank { font-family: var(--display); font-size: 13px; color: var(--dim); text-align: center; }
+.lb-row:nth-child(1) .lb-rank { color: var(--gold-2); }
+.lb-row:nth-child(2) .lb-rank, .lb-row:nth-child(3) .lb-rank { color: var(--gold); }
+.lb-name { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-name em { font-style: normal; font-size: 11px; color: var(--gold); font-family: var(--display); letter-spacing: 0.06em; }
+.lb-lvl { font-size: 11.5px; color: var(--dim); font-family: var(--display); }
+.lb-val { font-size: 15px; color: var(--gold-2); min-width: 60px; text-align: right; }
+@media (max-width: 720px) {
+  .bounty { grid-template-columns: 1fr auto; gap: 10px; }
+  .bounty .bt-bar { grid-column: 1 / -1; }
+  .lb-row { grid-template-columns: 28px 1fr auto; }
+  .lb-lvl { display: none; }
+}

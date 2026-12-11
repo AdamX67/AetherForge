@@ -404,6 +404,7 @@ function templateShell() {
           <button class="hud-btn" id="hud-calls" title="Calls in the Aether (Q)">📯<span class="lbl">Calls</span><span class="badge">0</span></button>
           <button class="hud-btn" id="hud-forge" title="The Forge (B)">⚒<span class="lbl">Forge</span></button>
           <button class="hud-btn" id="hud-roster" title="Wanderers (R)">👥<span class="lbl">Roster</span><span class="badge">0</span></button>
+          <button class="hud-btn" id="hud-bounties" title="Bounties &amp; leaderboard (T)">🏅<span class="lbl">Bounties</span></button>
           <button class="hud-btn" id="hud-duels" title="Duels (L)">⚔<span class="lbl">Duels</span></button>
           <button class="hud-btn" id="hud-journal" title="Journal & map (M)">🗺<span class="lbl">Journal</span></button>
           <button class="hud-btn" id="btn-pause" title="Pause (Esc)">⏸<span class="lbl">Pause</span></button>
@@ -457,6 +458,7 @@ function panelTemplates() {
     ${panel('forge', 'The Forge', '<div class="panel-head"><h3>The Forge</h3></div>')}
     ${panel('roster', 'Wanderers', '')}
     ${panel('journal', 'Journal', '')}
+    ${panel('bounties', 'Bounties', '')}
     ${panel('duels', 'Duels', '')}
     ${panel('calls', 'Calls', '')}
     ${panel('pause', 'Paused', `
