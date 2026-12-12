@@ -20,9 +20,24 @@ proto.getContext = function () {
   }
   return this.__ctx;
 };
-Object.defineProperty(proto, 'width', { get() { return 1280; }, set() {} });
-Object.defineProperty(proto, 'height', { get() { return 720; }, set() {} });
+// A real <canvas> starts at the HTML default 300x150 regardless of its CSS
+// box. Model that faithfully: a stub that always answers 1280x720 hides
+// sizing bugs (it did exactly that for the 300x150 stretch bug).
+Object.defineProperty(proto, 'width', {
+  get() { return this.__w === undefined ? 300 : this.__w; },
+  set(v) { this.__w = Math.floor(v); },
+});
+Object.defineProperty(proto, 'height', {
+  get() { return this.__h === undefined ? 150 : this.__h; },
+  set(v) { this.__h = Math.floor(v); },
+});
 proto.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1280, height: 800 });
+// match the CSS 100%x100% box so clientWidth/Height are meaningful
+Object.defineProperty(proto, 'clientWidth', { get() { return 1280; } });
+Object.defineProperty(proto, 'clientHeight', { get() { return 720; } });
+win.innerWidth = 1280;
+win.innerHeight = 720;
+win.devicePixelRatio = 2;
 win.requestAnimationFrame = () => 0;
 win.AudioContext = class { constructor(){ this.sampleRate=44100; this.currentTime=0; this.destination={}; } createGain(){ return { gain:{value:0,setTargetAtTime(){},setValueAtTime(){},linearRampToValueAtTime(){},cancelScheduledValues(){}}, connect(c){return c;} }; } createDynamicsCompressor(){ const p=()=>({value:0}); return {threshold:p(),knee:p(),ratio:p(),attack:p(),release:p(),connect(c){return c;}}; } createConvolver(){ return {buffer:null,connect(c){return c;}}; } createMediaElementSource(){ return {connect(c){return c;}}; } createBuffer(c,l){ return {getChannelData:()=>new Float32Array(l)}; } resume(){ return Promise.resolve(); } };
 win.HTMLMediaElement.prototype.play = () => Promise.resolve();
@@ -43,6 +58,14 @@ const ui = app.ui;
 const $ = (s) => win.document.querySelector(s);
 const results = [];
 const check = (name, cond, extra = '') => results.push(`${cond ? 'PASS' : 'FAIL'} ${name}${extra ? ' — ' + extra : ''}`);
+
+// 0. canvas must be sized for the display, not left at the 300x150 default
+check('canvas backing store matches display', app.canvas.width === 1280 * 2 && app.canvas.height === 720 * 2,
+  `${app.canvas.width}x${app.canvas.height} for 1280x720 @dpr2`);
+check('canvas is not the HTML default size', app.canvas.width !== 300 && app.canvas.height !== 150,
+  `${app.canvas.width}x${app.canvas.height}`);
+check('view uses CSS pixels, not device pixels', g.screen.w === 1280 && g.screen.h === 720,
+  `screen=${g.screen.w}x${g.screen.h} view=${Math.round(g.view.w)}x${Math.round(g.view.h)}`);
 
 // 1. pause via HUD button
 $('#btn-pause')?.click();
@@ -130,11 +153,14 @@ check('zoom 1 view == screen', viewAt1.w === 1280 && viewAt1.h === 720, `${viewA
 check('zoom 1.5 narrows the view', viewAt15.w < viewAt1.w && viewAt15.h < viewAt1.h,
   `${Math.round(viewAt15.w)}x${Math.round(viewAt15.h)}`);
 g.applyZoom(0.75);
+g.applyZoom(0.75);
 check('zoom 0.75 widens the view', g.view.w > viewAt1.w, Math.round(g.view.w).toString());
+g.applyZoom(0.5);
+check('zoom can reach 0.5', g.zoom === 0.5 && g.view.w === 2560, `view=${g.view.w}`);
 g.applyZoom(99);
-check('zoom clamps high', g.zoom === 2.2, String(g.zoom));
+check('zoom clamps high', g.zoom === 2.4, String(g.zoom));
 g.applyZoom(0.01);
-check('zoom clamps low', g.zoom === 0.75, String(g.zoom));
+check('zoom clamps low', g.zoom === 0.5, String(g.zoom));
 
 // when the view exceeds the world, the offset that centres it must be positive
 g.canvas.width = 3400; g.canvas.height = 2100;
@@ -147,6 +173,21 @@ g.canvas.width = 1280; g.canvas.height = 720;
 g.setScreen(1280, 720);
 g.applyZoom(1);
 check('view offset clears at normal zoom', g.viewOffX === 0 && g.viewOffY === 0, `off=${g.viewOffX},${g.viewOffY}`);
+
+// Camera must stay on the map even when the view is larger than the world.
+// Drive the real update loop: the camera tracks the player, so the player's
+// position is what pushes the target past the world edge.
+g.canvas.width = 3400; g.canvas.height = 2100;
+g.setScreen(3400, 2100);
+g.applyZoom(1);
+g.camera.x = 0; g.camera.y = 0;
+g.player.x = 2790; g.player.y = 1890;   // bottom-right corner of the world
+for (let t = 0; t < 240; t++) g.update(0.016);
+check('camera stays on the map when view exceeds world', g.camera.x >= 0 && g.camera.y >= 0,
+  `cam=${g.camera.x.toFixed(1)},${g.camera.y.toFixed(1)} view=${Math.round(g.view.w)}x${Math.round(g.view.h)}`);
+g.canvas.width = 1280; g.canvas.height = 720;
+g.setScreen(1280, 720);
+g.applyZoom(1);
 
 // 11. combat — swing gate and auto-attack
 const pc = g.player;

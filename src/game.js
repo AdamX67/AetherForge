@@ -63,7 +63,13 @@ export class Game {
 
     // Zoom: the view is expressed in world units. zoom 1 means one world unit
     // per CSS pixel; 1.5 shows half again as much world in every direction.
-    this.screen = { w: this.canvas.width || 1280, h: this.canvas.height || 720 };
+    // The canvas backing store is in device pixels, so prefer the requested
+    // CSS size from the caller; fall back to the backing store, then to a
+    // sane default. Using canvas.width here directly would report the 300x150
+    // HTML default whenever a caller forgets to pass w/h.
+    const cssW = (this.canvas.clientWidth || 0) || window.innerWidth || 1280;
+    const cssH = (this.canvas.clientHeight || 0) || window.innerHeight || 720;
+    this.screen = { w: cssW, h: cssH };
     this.zoom = 1;
     this.applyZoom(this.settings.zoom || 1);
 
@@ -86,7 +92,9 @@ export class Game {
   // reads this.view, so zoom is a single multiplication here rather than a
   // transform sprinkled through the renderer.
   applyZoom(z) {
-    const [min, max] = [0.75, 2.2];
+    // 0.5 shows a 2x2 screenful of the world; 2.4 is close enough to see
+    // the blade detail without the art going soft.
+    const [min, max] = [0.5, 2.4];
     this.zoom = clamp(Number(z) || 1, min, max);
     this.view = {
       w: this.screen.w / this.zoom,
@@ -475,8 +483,12 @@ export class Game {
     }
     const targetX = focusX - this.view.w / 2;
     const targetY = focusY - this.view.h / 2;
-    this.camera.x = lerp(this.camera.x, clamp(targetX, 0, WORLD.w - this.view.w), 1 - Math.pow(0.001, dt));
-    this.camera.y = lerp(this.camera.y, clamp(targetY, 0, WORLD.h - this.view.h), 1 - Math.pow(0.001, dt));
+    // When the view is wider/taller than the world there is nothing to scroll:
+    // pin to 0 (draw() centres the world in the leftover space). Without the
+    // Math.max the upper bound goes negative and clamp() returns it, dragging
+    // the camera off the map.
+    this.camera.x = lerp(this.camera.x, clamp(targetX, 0, Math.max(0, WORLD.w - this.view.w)), 1 - Math.pow(0.001, dt));
+    this.camera.y = lerp(this.camera.y, clamp(targetY, 0, Math.max(0, WORLD.h - this.view.h)), 1 - Math.pow(0.001, dt));
 
     // ambient particles
     this.ambientT += dt;

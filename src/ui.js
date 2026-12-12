@@ -799,7 +799,7 @@ export class UI {
     this.openModal('settings', 'Settings', `
       <label class="slider-row"><span>Music</span><input id="set-music" type="range" min="0" max="1" step="0.05" value="${s.music}"></label>
       <label class="slider-row"><span>Effects</span><input id="set-sfx" type="range" min="0" max="1" step="0.05" value="${s.sfx}"></label>
-      <label class="slider-row"><span>Zoom <b id="set-zoom-val">${Math.round((this.game?.zoom || 1) * 100)}%</b></span><input id="set-zoom" type="range" min="0.75" max="2" step="0.05" value="${this.game?.zoom || 1}"></label>
+      <label class="slider-row"><span>Zoom <b id="set-zoom-val">${Math.round((this.game?.zoom || 1) * 100)}%</b></span><input id="set-zoom" type="range" min="0.5" max="2.4" step="0.05" value="${this.game?.zoom || 1}"></label>
       <label class="check-row"><input id="set-auto" type="checkbox" ${this.game?.settings.autoAttack ? 'checked' : ''}><span>Auto-attack (strike anything in reach)</span></label>
       <label class="check-row"><input id="set-tips" type="checkbox" ${this.game?.settings.showTips !== false ? 'checked' : ''}><span>Show travelling tips</span></label>
       <p class="dim small">Callsign <b>${esc(this.prof.callsign || '—')}</b> · this device keeps your key safe.</p>

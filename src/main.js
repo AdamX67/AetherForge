@@ -72,17 +72,21 @@ class App {
   }
 
   resize() {
-    if (!this.game) return;
+    // Called before the first Game exists (mountGame) and whenever the window
+    // changes afterwards. Size the backing store even when there is no game
+    // yet, so the canvas is never left at the 300x150 HTML default.
     const { canvas } = this;
+    if (!canvas) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const rect = canvas.getBoundingClientRect();
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    canvas.width = Math.floor(w * dpr);
-    canvas.height = Math.floor(h * dpr);
+    const w = window.innerWidth || 1280;
+    const h = window.innerHeight || 720;
+    const bw = Math.floor(w * dpr);
+    const bh = Math.floor(h * dpr);
+    if (canvas.width !== bw) canvas.width = bw;
+    if (canvas.height !== bh) canvas.height = bh;
+    if (!this.game) return;
     this.game.dpr = dpr;
     this.game.setScreen(w, h);
-    void rect;
   }
 
   // ------------------------------------------------------------- lifecycle --
